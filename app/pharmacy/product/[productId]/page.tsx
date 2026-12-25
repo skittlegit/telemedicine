@@ -32,7 +32,7 @@ type ProfileRow = {
   addressLine1: string;
   phone: string;
   licenseVerifiedAt: Date | null;
-  user: { _id: string; name: string } | null;
+  user: { _id: string; name: string; status: string } | null;
 };
 
 function hashHue(seed: string): number {
@@ -65,6 +65,7 @@ export default async function ProductDetailPage({
   const profile = await PharmacyProfile.findOne({ user: listing.pharmacy })
     .populate("user", "name status")
     .lean<ProfileRow>();
+  if (profile?.user?.status !== "active") notFound();
 
   const price = Math.round(listing.priceCents / 100);
   const rxRequired = listing.category === "rx";

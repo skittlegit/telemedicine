@@ -29,7 +29,7 @@ export default async function PharmacyQueuePage() {
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const last7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const last7d = new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const [profile, queue, mineCount, deliveredTodayCount, fulfilled7d] =
     await Promise.all([

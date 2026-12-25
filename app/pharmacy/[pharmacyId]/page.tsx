@@ -26,7 +26,7 @@ type ProfileRow = {
   country: string;
   phone: string;
   createdAt: Date;
-  user: { _id: string; name: string } | null;
+  user: { _id: string; name: string; status: string } | null;
 };
 
 type ListingRow = {
@@ -65,7 +65,7 @@ export default async function PharmacyDetailPage({
   const profile = await PharmacyProfile.findOne({ user: pharmacyId })
     .populate("user", "name status")
     .lean<ProfileRow>();
-  if (!profile || !profile.licenseVerifiedAt) notFound();
+  if (!profile?.licenseVerifiedAt || profile.user?.status !== "active") notFound();
 
   const listings = await PharmacyListing.find({
     pharmacy: pharmacyId,

@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 type PharmacyProfileRow = {
   _id: string;
-  user: { _id: string; name: string } | null;
+  user: { _id: string; name: string; status: string } | null;
   pharmacyName: string;
   city?: string;
   region?: string;
@@ -80,9 +80,9 @@ export default async function PharmacyPage() {
   // Map verified pharmacies → UI shape. ID is the user id (which is also
   // the foreign key on PharmacyOrder + PharmacyListing).
   const pharmacies: Pharmacy[] = profileRows
-    .filter((p): p is PharmacyProfileRow & { user: { _id: string; name: string } } => !!p.user)
+    .filter((p) => p.user?.status === "active")
     .map((p) => ({
-      id: String(p.user._id),
+      id: String(p.user!._id),
       name: p.pharmacyName,
       monogram: initials(p.pharmacyName),
       city: p.city ?? "",

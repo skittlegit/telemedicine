@@ -19,7 +19,7 @@ interface DoctorRow {
   _id: string;
   consultationFeeCents: number;
   specialty: string;
-  user: { _id: string; name: string };
+  user: { _id: string; name: string; status: string } | null;
 }
 
 const SLOT_TIMES: Array<{ time: string; h: number; m: number }> = [
@@ -70,9 +70,9 @@ export default async function BookPage({ params }: PageProps) {
   await connectDB();
   void User;
   const doc = await DoctorProfile.findById(doctorId)
-    .populate("user", "name")
+    .populate("user", "name status")
     .lean<DoctorRow | null>();
-  if (!doc || !doc.user) notFound();
+  if (doc?.user?.status !== "active") notFound();
 
   // Pull existing appointments in next 4 days to mark taken slots
   const horizon = new Date();

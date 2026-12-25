@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connectDB } from "@/lib/db";
 import { formatINR } from "@/lib/money";
 import { DoctorProfile } from "@/lib/models/DoctorProfile";
-import { User } from "@/lib/models/User";
+import { activeUserNames, escapeRegExp } from "@/lib/directory";
 import {
   MarketingHeader,
   MarketingFooter,
@@ -30,20 +30,39 @@ interface DoctorRow {
   rating: number;
   ratingCount: number;
   languages: string[];
-  user: { _id: string; name: string };
+  user: string;
 }
 
 export default async function DoctorsPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   await connectDB();
-  void User;
 
-  const filter: Record<string, unknown> = {};
+  const names = await activeUserNames("doctor");
+  const listed = { user: { $in: [...names.keys()] } };
+  const filter: Record<string, unknown> = { ...listed };
   if (sp.specialty) {
     // Case-insensitive match so links from /specialties/* work regardless
     // of how individual doctor profiles capitalised the field.
-    const escaped = sp.specialty.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    filter.specialty = { $regex: new RegExp(`^${escaped}$`, "i") };
+    filter.specialty = {
+      $regex: new RegExp(`^${escapeRegExp(sp.specialty)}$`, "i"),
+    };
+  }
+
+  // Search in the query itself, so it covers every page and not just this one.
+  const q = sp.q?.toLowerCase().trim() ?? "";
+  if (q) {
+    const contains = new RegExp(escapeRegExp(q), "i");
+    filter.$or = [
+      {
+        user: {
+          $in: [...names]
+            .filter(([, name]) => name.toLowerCase().includes(q))
+            .map(([id]) => id),
+        },
+      },
+      { specialty: contains },
+      { languages: contains },
+    ];
   }
 
   const PAGE_SIZE = 16;
@@ -59,25 +78,14 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
 
   const [doctors, specialties, totalCount] = await Promise.all([
     DoctorProfile.find(filter)
-      .populate("user", "name status")
       .sort(sort)
       .skip((page - 1) * PAGE_SIZE)
       .limit(PAGE_SIZE)
       .lean<DoctorRow[]>(),
-    DoctorProfile.distinct("specialty"),
+    DoctorProfile.distinct("specialty", listed),
     DoctorProfile.countDocuments(filter),
   ]);
 
-  const q = sp.q?.toLowerCase().trim() ?? "";
-  const visible = doctors
-    .filter((d) => d.user)
-    .filter((d) =>
-      q
-        ? d.user.name.toLowerCase().includes(q) ||
-          d.specialty.toLowerCase().includes(q) ||
-          (d.languages ?? []).some((l) => l.toLowerCase().includes(q))
-        : true,
-    );
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   function pageHref(p: number) {
@@ -178,7 +186,6 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
                   <Link
                     key={k}
                     href={sortHref(k)}
-                    prefetch
                     className={
                       "transition-colors " +
                       (active
@@ -226,7 +233,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
       <section className="mx-auto w-full max-w-[1280px] px-5 sm:px-6 lg:px-10 py-12 sm:py-16 flex-1">
         <div className="flex items-baseline justify-between mb-6">
           <p className="eyebrow">
-            {visible.length} {visible.length === 1 ? "result" : "results"}
+            {totalCount} {totalCount === 1 ? "result" : "results"}
             {q ? ` · "${q}"` : ""}
           </p>
           <p className="eyebrow text-ink-mute hidden sm:block">
@@ -234,7 +241,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
           </p>
         </div>
 
-        {visible.length === 0 ? (
+        {doctors.length === 0 ? (
           <div className="border-y border-[color:var(--rule-strong)] py-16 text-center">
             <p className="serif-section text-[1.5rem]">
               No practitioners match.
@@ -249,7 +256,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
           </div>
         ) : (
           <ol>
-            {visible.map((d, i) => {
+            {doctors.map((d, i) => {
               const indexNo = (page - 1) * PAGE_SIZE + i + 1;
               return (
                 <li
@@ -258,7 +265,6 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
                 >
                   <Link
                     href={`/doctors/${d._id}`}
-                    prefetch
                     className="grid grid-cols-12 gap-x-4 gap-y-2 py-5 sm:py-6 px-1 hover:bg-paper-tint transition-colors"
                   >
                     <span className="col-span-2 sm:col-span-1 mono text-ink-mute text-[12px] tabular pt-1">
@@ -267,7 +273,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
 
                     <div className="col-span-10 sm:col-span-5">
                       <span className="serif-section text-[clamp(1.05rem,2vw,1.4rem)] text-ink group-hover:text-clay transition-colors">
-                        Dr. {d.user.name}
+                        Dr. {names.get(String(d.user))}
                       </span>
                       <p className="mono text-ink-mute text-[11px] tracking-[0.14em] uppercase mt-1.5">
                         {d.specialty} · {d.yearsOfExperience}y experience
@@ -315,7 +321,7 @@ export default async function DoctorsPage({ searchParams }: PageProps) {
           </ol>
         )}
 
-        {visible.length > 0 && totalPages > 1 && (
+        {doctors.length > 0 && totalPages > 1 && (
           <nav
             aria-label="Pagination"
             className="mt-10 flex items-center justify-between border-t border-[color:var(--rule-strong)] pt-6"
@@ -358,7 +364,6 @@ function SpecChip({
   return (
     <Link
       href={href}
-      prefetch
       className={
         "px-2.5 py-1 mono text-[10.5px] tracking-[0.14em] uppercase transition-colors " +
         (active

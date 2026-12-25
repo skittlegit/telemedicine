@@ -16,6 +16,7 @@ import { env } from "@/lib/env";
 import { PharmacyOrderCreateSchema } from "@/lib/schemas";
 import { PharmacyProfile } from "@/lib/models/PharmacyProfile";
 import { PharmacyListing } from "@/lib/models/PharmacyListing";
+import { User } from "@/lib/models/User";
 
 export type PharmacyFormState = { error?: string };
 
@@ -57,11 +58,14 @@ export async function createPharmacyOrderAction(
   if (rx.revokedAt) return { error: "This prescription has been revoked." };
   if (rx.fulfilledAt) return { error: "This prescription has already been fulfilled." };
 
+  void User;
   const pharmacy = await PharmacyProfile.findOne({
     user: pharmacyId,
     licenseVerifiedAt: { $ne: null },
-  }).lean<{ user: Types.ObjectId } | null>();
-  if (!pharmacy) return { error: "That pharmacy is unavailable. Please pick another." };
+  })
+    .populate("user", "status")
+    .lean<{ user: { status: string } | null } | null>();
+  if (pharmacy?.user?.status !== "active") return { error: "That pharmacy is unavailable. Please pick another." };
 
   // Order starts in `queued` state. The chosen pharmacy must claim it from
   // their dashboard — nothing here auto-advances the order. The `pharmacy`

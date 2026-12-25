@@ -22,6 +22,7 @@ import {
   ApptRowItem,
   type ApptRow,
   JOIN_WINDOW_MS,
+  inJoinWindow,
 } from "@/app/dashboard/_lib/shared";
 
 export const dynamic = "force-dynamic";
@@ -121,13 +122,13 @@ async function PatientView({
   let todayLine: { text: string; cta: { href: string; label: string } };
   if (next) {
     const startAt = new Date(next.startAt);
-    const within = Date.now() >= startAt.getTime() - JOIN_WINDOW_MS;
+    const within = inJoinWindow(next);
     todayLine = {
       text: within
         ? `Your visit with Dr. ${next.doctor.name} is ready to join now.`
         : `Next visit: ${startAt.toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} with Dr. ${next.doctor.name}.`,
       cta: within
-        ? { href: `/visits/${next._id}/room`, label: "Join visit →" }
+        ? { href: `/consult/${next._id}`, label: "Join visit →" }
         : { href: "/dashboard/visits", label: "See visit →" },
     };
   } else {

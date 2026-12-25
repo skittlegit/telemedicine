@@ -3,6 +3,15 @@ import { StatusPill } from "@/app/dashboard/_components/Shell";
 
 export const JOIN_WINDOW_MS = 15 * 60 * 1000;
 
+/** The room opens 15 minutes before the visit and closes when it ends. */
+export function inJoinWindow(appt: { startAt: Date; endAt: Date }): boolean {
+  const now = Date.now();
+  return (
+    now >= new Date(appt.startAt).getTime() - JOIN_WINDOW_MS &&
+    now <= new Date(appt.endAt).getTime()
+  );
+}
+
 export interface ApptRow {
   _id: string;
   startAt: Date;
@@ -61,9 +70,8 @@ export function ApptRowItem({
   as: "patient" | "doctor";
 }) {
   const startAt = new Date(appt.startAt);
-  const inJoinWindow =
-    Date.now() >= startAt.getTime() - JOIN_WINDOW_MS &&
-    Date.now() <= new Date(appt.endAt).getTime() &&
+  const canJoin =
+    inJoinWindow(appt) &&
     (appt.status === "scheduled" || appt.status === "in_progress");
   return (
     <li className="px-4 py-3 flex flex-wrap justify-between items-center gap-3">
@@ -77,7 +85,7 @@ export function ApptRowItem({
       </div>
       <div className="flex items-center gap-2">
         <StatusPill status={appt.status} />
-        {inJoinWindow && (
+        {canJoin && (
           <Link href={`/consult/${appt._id}`} className="btn btn-clay text-xs">
             {as === "doctor" ? "Start consult →" : "Join →"}
           </Link>
@@ -101,9 +109,7 @@ export function ApptRowItem({
  */
 export function NextConsultationCard({ appt }: { appt: ApptRow }) {
   const startAt = new Date(appt.startAt);
-  const inJoinWindow =
-    Date.now() >= startAt.getTime() - JOIN_WINDOW_MS &&
-    Date.now() <= new Date(appt.endAt).getTime();
+  const canJoin = inJoinWindow(appt);
   return (
     <div className="relative">
       <div
@@ -154,7 +160,7 @@ export function NextConsultationCard({ appt }: { appt: ApptRow }) {
             >
               Reschedule
             </Link>
-            {inJoinWindow ? (
+            {canJoin ? (
               <Link
                 href={`/consult/${appt._id}`}
                 className="btn btn-clay px-3 py-1.5 text-[12px]"

@@ -25,7 +25,7 @@ interface RxView {
 
 interface PharmacyRow {
   _id: string;
-  user: { _id: string; name: string };
+  user: { _id: string; name: string; status: string } | null;
   pharmacyName: string;
   city: string;
   region: string;
@@ -43,7 +43,7 @@ export default async function PharmacyOrderPage({ params }: PageProps) {
       .populate("doctor", "name")
       .lean<RxView | null>(),
     PharmacyProfile.find({ licenseVerifiedAt: { $ne: null } })
-      .populate("user", "name")
+      .populate("user", "name status")
       .sort({ pharmacyName: 1 })
       .lean<PharmacyRow[]>(),
   ]);
@@ -65,9 +65,9 @@ export default async function PharmacyOrderPage({ params }: PageProps) {
   }
 
   const choices: PharmacyChoice[] = pharmacies
-    .filter((p) => p.user)
+    .filter((p) => p.user?.status === "active")
     .map((p) => ({
-      id: String(p.user._id),
+      id: String(p.user!._id),
       name: p.pharmacyName,
       city: p.city,
       region: p.region,

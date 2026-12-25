@@ -19,7 +19,7 @@ const socketPath = process.env.SOCKET_PATH ?? "/api/socket";
 // whichever cookie name it used.
 const SESSION_COOKIES = ["__Secure-authjs.session-token", "authjs.session-token"];
 
-const app = next({ dev });
+const app = next({ dev, port });
 const handle = app.getRequestHandler();
 
 interface SocketData {

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connectDB } from "@/lib/db";
 import { formatINR } from "@/lib/money";
 import { DoctorProfile } from "@/lib/models/DoctorProfile";
-import { User } from "@/lib/models/User";
+import { activeUserNames, escapeRegExp } from "@/lib/directory";
 import {
   MarketingHeader,
   MarketingFooter,
@@ -26,7 +26,7 @@ interface DoctorRow {
   rating: number;
   ratingCount: number;
   languages: string[];
-  user: { _id: string; name: string };
+  user: string;
 }
 
 export async function generateStaticParams() {
@@ -46,20 +46,18 @@ export default async function SpecialtyPage({ params }: PageProps) {
   if (!spec) notFound();
 
   await connectDB();
-  void User;
+  const names = await activeUserNames("doctor");
 
   // Match specialty case-insensitively so legacy data with mixed casing
   // ("General Practice" vs "General practice") still surfaces here.
-  const escaped = spec.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const doctors = await DoctorProfile.find({
-    specialty: { $regex: new RegExp(`^${escaped}$`, "i") },
+  const visible = await DoctorProfile.find({
+    user: { $in: [...names.keys()] },
+    specialty: { $regex: new RegExp(`^${escapeRegExp(spec.name)}$`, "i") },
   })
-    .populate("user", "name status")
     .sort({ rating: -1, ratingCount: -1, createdAt: -1 })
     .limit(12)
     .lean<DoctorRow[]>();
 
-  const visible = doctors.filter((d) => d.user);
   const headerProps = await marketingHeaderProps();
 
   return (
@@ -97,7 +95,6 @@ export default async function SpecialtyPage({ params }: PageProps) {
             <Link
               href={`/doctors?specialty=${encodeURIComponent(spec.name)}`}
               className="btn btn-clay btn-lg"
-              prefetch
             >
               See {spec.name.toLowerCase()} clinicians <span aria-hidden>→</span>
             </Link>
@@ -194,7 +191,6 @@ export default async function SpecialtyPage({ params }: PageProps) {
                 >
                   <Link
                     href={`/doctors/${d._id}`}
-                    prefetch
                     className="group grid grid-cols-12 gap-x-4 gap-y-2 py-5 sm:py-6 hover:bg-paper transition-colors px-1"
                   >
                     <span className="col-span-2 sm:col-span-1 mono text-ink-mute text-[12px] tabular pt-1">
@@ -202,7 +198,7 @@ export default async function SpecialtyPage({ params }: PageProps) {
                     </span>
                     <div className="col-span-10 sm:col-span-6">
                       <p className="serif-section text-[clamp(1.05rem,2vw,1.4rem)] text-ink group-hover:text-clay transition-colors">
-                        Dr. {d.user.name}
+                        Dr. {names.get(String(d.user))}
                       </p>
                       <p className="mono text-ink-mute text-[11px] tracking-[0.14em] uppercase mt-1.5">
                         {d.yearsOfExperience}y experience ·{" "}

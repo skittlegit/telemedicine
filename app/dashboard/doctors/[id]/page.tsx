@@ -26,7 +26,7 @@ interface DoctorView {
   rating: number;
   ratingCount: number;
   availability: Array<{ dow: number; startMinutes: number; endMinutes: number }>;
-  user: { _id: string; name: string };
+  user: { _id: string; name: string; status: string } | null;
 }
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -52,9 +52,9 @@ export default async function DashboardDoctorPage({ params }: PageProps) {
   void User;
 
   const doc = await DoctorProfile.findById(id)
-    .populate("user", "name")
+    .populate("user", "name status")
     .lean<DoctorView | null>();
-  if (!doc || !doc.user) notFound();
+  if (doc?.user?.status !== "active") notFound();
 
   return (
     <>
