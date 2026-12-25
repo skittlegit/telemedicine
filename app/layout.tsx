@@ -1,7 +1,6 @@
 ﻿import type { Metadata } from "next";
 import { Fraunces, IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import { PageTransition } from "./_components/PageTransition";
 
 // Display: Fraunces — variable serif with optical sizing. The editorial
 // signature on every brand-surface H1, paired with one italic-accent
@@ -59,11 +58,9 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <a href="#content" className="skip-link">Skip to content</a>
-        <PageTransition>
-          <div id="content" tabIndex={-1} className="contents">
-            {children}
-          </div>
-        </PageTransition>
+        <div id="content" tabIndex={-1} className="contents">
+          {children}
+        </div>
       </body>
     </html>
   );
