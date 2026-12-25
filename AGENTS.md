@@ -1,7 +1,7 @@
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
-This version (Next 16.4.4 + React 19.3.1) has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+This version (Next 16.5.3 + React 19.3.1) has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
 ---
@@ -29,14 +29,14 @@ Three success paths:
 
 | Layer | Choice |
 |---|---|
-| Framework | **Next.js 16.4.4** (App Router, Turbopack), **React 19.3.1** |
+| Framework | **Next.js 16.5.3** (App Router, Turbopack), **React 19.3.1** |
 | Server | Custom Node server in [server.ts](server.ts) (Next + Socket.IO on same HTTP server) |
 | Auth | **NextAuth v5** (`5.0.0-beta.32`), JWT sessions, Credentials provider |
 | DB | **MongoDB** via **Mongoose 9** |
 | Forms | `useActionState` + `zod` on the server |
 | Validation | **Zod 4** (note: `z.email()`, `z.iso.datetime()` — Zod 4 syntax) |
 | Styling | **Tailwind v4** (`@tailwindcss/postcss`), CSS variables in [app/globals.css](app/globals.css) |
-| Motion | `motion` v14 (import from `motion/react`) — **NOT** `framer-motion` |
+| Motion | CSS transitions and keyframes in [app/globals.css](app/globals.css). No motion library is installed |
 | Icons | Custom SVGs in [app/_components/icons.tsx](app/_components/icons.tsx). Do not add an icon library. |
 | Payments | Stripe SDK v23 (Checkout + webhooks). Checkout sessions take `allowed_payment_method_types`; `payment_method_types` was removed from create params |
 | Realtime | Socket.IO 4 + `simple-peer` (WebRTC) |
@@ -104,8 +104,9 @@ lib/
   env.ts                  Zod-validated env (single source of truth, fails fast)
   crypto.ts               encryptPHI / decryptPHI (AES-256-GCM) + signPrescription / verifyPrescription (HMAC-SHA256) + token()
   authz.ts                getSession / requireSession / requireRole(...roles)
+  directory.ts            activeUserNames() for public listings, escapeRegExp()
   audit.ts                audit() — append-only, drops PHI keys, never throws
-  email.ts, stripe.ts, storage.ts, ratelimit.ts, money.ts, utils.ts
+  email.ts, stripe.ts, storage.ts, ratelimit.ts, money.ts
   schemas.ts              Zod schemas (RegisterSchema, LoginSchema, BookingSchema, PrescriptionSchema, …)
   models/                 Mongoose: User, Appointment, Prescription, PharmacyOrder, PharmacyListing,
                             PharmacyProfile, DoctorProfile, PatientProfile, Payment, AuditLog, Setting
@@ -143,7 +144,7 @@ Forbidden: `#000`/`#fff`, gradient buttons/text, card shadows, pill buttons (rad
 
 - Session cookie name flips with HTTPS detection in `proxy.ts`: `__Secure-authjs.session-token` (https) vs `authjs.session-token` (http). Same logic in [server.ts](server.ts) for socket auth.
 - Credentials only. Email + password. Status must be `"active"` to log in. Doctors register as `"pending"` until admin approval.
-- Demo accounts and a hardcoded admin (`admin@vellum.health`) are auto-provisioned by [lib/db.ts](lib/db.ts) on first connect. In production `ADMIN_PASSWORD` env var is **required**. Without it, provisioning logs an error and is skipped on every connect, while the rest of the app keeps serving.
+- The hardcoded admin (`admin@vellum.health`) and the demo accounts are provisioned by `provisionAccounts()` in [lib/db.ts](lib/db.ts). Outside production it runs on first connect. In production it creates only the admin, and only when someone signs in with that email, so page requests never wait for the hash. `ADMIN_PASSWORD` is **required** there. Without it, provisioning logs an error and is skipped while the rest of the app keeps serving.
 - JWT contains `sub` (user id) and `role`. Augmented types are declared in [auth.ts](auth.ts).
 
 ---
@@ -155,8 +156,8 @@ All ObjectIds via Mongoose. Timestamps on every collection.
 - **User** — `email`, `passwordHash` (`select:false`), `name`, `role`, `status`, `image`, `emailVerifiedAt`, `lastLoginAt`.
 - **DoctorProfile / PharmacyProfile / PatientProfile** — sit alongside User; profiles can be looked up by `_id` (used as `doctorId` in URLs).
 - **Appointment** — `patient`, `doctor`, `startAt`, `endAt`, `durationMinutes` (default 30), `reasonEnc`, `notesEnc`, `status` (`pending_payment | scheduled | in_progress | completed | cancelled | no_show`), `feeCents`, `paymentIntentId`, `roomId`.
-- **Prescription** — `appointment`, `doctor`, `patient`, `drugs[]`, `diagnosisEnc`, `issuedAt`, `signature` (HMAC), `verifyToken` (unique, public), `revokedAt`, `fulfilledAt`. Compound indexes on `(patient, createdAt)` and `(doctor, createdAt)` — keep them.
-- **PharmacyOrder** — `kind` (`rx | marketplace`), `prescription?`, `patient`, `pharmacist?`, `pharmacy?`, `status` (`queued | claimed | preparing | out_for_delivery | delivered | cancelled`), `deliveryAddressEnc`, `totalCents`, `items[]`, `paymentIntentId`, `paidAt`, timestamps for state transitions. Rx orders start as `queued` and only the assigned `pharmacy` (User) can claim once `paidAt` is set; transitions then require both `pharmacy` and `pharmacist` to match the actor.
+- **Prescription** — `appointment`, `doctor`, `patient`, `drugs[]`, `diagnosisEnc`, `issuedAt`, `signature` (HMAC), `verifyToken` (unique, public), `revokedAt`, `fulfilledAt`. Compound indexes on `(patient, createdAt)`, `(doctor, createdAt)`, `(patient, issuedAt)` and `(doctor, issuedAt)` — keep them.
+- **PharmacyOrder** — `kind` (`rx | marketplace`), `prescription?`, `patient`, `pharmacist?`, `pharmacy?`, `status` (`queued | claimed | preparing | out_for_delivery | delivered | cancelled`), `deliveryAddressEnc`, `totalCents`, `items[]`, `paymentIntentId`, `paidAt`, timestamps for state transitions. Rx orders start as `queued` and only the assigned `pharmacy` (User) can claim once `paidAt` is set; transitions then require both `pharmacy` and `pharmacist` to match the actor. Compound indexes on `(patient, createdAt)`, `(pharmacy, status, createdAt)` and `(pharmacist, status, claimedAt)` serve the dashboard lists.
 - **Setting** — singleton key/value store. Currently used for `payments.enabled`. Read via `paymentsEnabled()` from [lib/settings.ts](lib/settings.ts); when false, booking and pharmacy actions skip Stripe Checkout and confirm directly.
 - **PharmacyListing** — marketplace inventory.
 - **Payment** — Stripe session/intent tracking.
@@ -230,7 +231,9 @@ Use **PowerShell**-compatible commands on Windows. Never chain with `&&` — use
 - Mongoose models always guard against re-registration: `(models.Foo as Model<X>) || model<X>("Foo", schema)`.
 - Always `await connectDB()` before any model call in a request path.
 - `proxy.ts` is the Next 16 replacement for `middleware.ts`. Do not recreate `middleware.ts`.
-- Motion: import from `motion/react`. Animate only `opacity` and `transform`. Easing `cubic-bezier(0.22,0.61,0.36,1)`.
+- Motion: CSS only. Animate only `opacity` and `transform`. Easing `cubic-bezier(0.22,0.61,0.36,1)`. An animated wrapper needs a real box, so never `display: contents`.
+- Links: leave `prefetch` at its default. `prefetch` (true) renders the whole target page, with its database queries, for every link on screen.
+- Public listings show active accounts only. Filter through `activeUserNames()` from [lib/directory.ts](lib/directory.ts), or check `user.status` on single pages.
 - 4px button radius. Hairline borders, never `box-shadow`.
 - Brand vs product surface separation is non-negotiable — see §4.
 - Read `node_modules/next/dist/docs/` before assuming Next.js APIs (see top banner).

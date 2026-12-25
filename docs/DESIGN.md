@@ -110,19 +110,15 @@ Primitives defined in `app/globals.css`. Treat as the primitive layer — do not
 - **`Topbar`** — `--paper` background, hairline bottom border. Minimal: breadcrumb or page title on the left, user menu on the right.
 - **`DashboardMobileNav` / `MobileBottomNav`** — below `sm`, a bottom sheet slides up. Uses the same token set.
 
-**Motion components:**
-- **`PageTransition`** (`app/_components/PageTransition.tsx`) — `AnimatePresence mode="wait"`, fade + 8px y-translate, 0.28s ease-out-quart `[0.22,0.61,0.36,1]`. Keyed on `pathname`.
-- **`FadeUp`** (`app/_components/FadeUp.tsx`) — stagger entrance helper. Opacity + 12px y-translate, same easing. For lists and grid items.
-
 ## Motion
 
-Library: `motion/react` (package: `motion ^12`). Not `framer-motion`.
+CSS transitions and keyframes only. No motion library.
 
 **Allowed:** opacity, transform (translate, scale up to 1.02). **Forbidden:** animating `width`, `height`, `top/left`, `margin`, `padding`, or any property that triggers layout recalculation.
 
 **Easing:** ease-out-quart `cubic-bezier(0.22, 0.61, 0.36, 1)`. No bounce, no elastic.
 
-**Durations:** 0.28s (page transitions), 0.32s (sheets), 0.18s (micro-interactions like button hover).
+**Durations:** 0.32s (sheets), 0.18s (micro-interactions like button hover).
 
 **`prefers-reduced-motion`:** all `*` animation-duration collapses to 0.01ms. Test with OS toggle.
 
