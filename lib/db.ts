@@ -10,7 +10,8 @@ import { env } from "@/lib/env";
 type MongooseCache = {
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;
-  bootstrapped: boolean;
+  /** Set while accounts are being provisioned, and kept once they are. */
+  provisioned: Promise<void> | null;
 };
 
 const globalForMongoose = globalThis as unknown as {
@@ -21,7 +22,7 @@ const cache: MongooseCache =
   globalForMongoose.__mongooseCache ?? {
     conn: null,
     promise: null,
-    bootstrapped: false,
+    provisioned: null,
   };
 
 if (!globalForMongoose.__mongooseCache) {
@@ -281,15 +282,9 @@ export const HARDCODED_DEMO_USERS = [
 ] as const;
 
 export async function connectDB(): Promise<typeof mongoose> {
-  if (cache.conn) {
-    if (!cache.bootstrapped) await ensureHardcodedAdmin();
-    return cache.conn;
-  }
-
-  if (!cache.promise) {
-    const uri = env.MONGODB_URI;
-    cache.promise = mongoose
-      .connect(uri, {
+  if (!cache.conn) {
+    cache.promise ??= mongoose
+      .connect(env.MONGODB_URI, {
         bufferCommands: false,
         // Surface auth/network failures fast in dev.
         serverSelectionTimeoutMS: 8000,
@@ -299,148 +294,153 @@ export async function connectDB(): Promise<typeof mongoose> {
         m.set("strictQuery", true);
         return m;
       });
+
+    try {
+      cache.conn = await cache.promise;
+    } catch (err) {
+      cache.promise = null;
+      throw err;
+    }
   }
 
-  try {
-    cache.conn = await cache.promise;
-  } catch (err) {
-    cache.promise = null;
-    throw err;
-  }
-
-  await ensureHardcodedAdmin();
+  // Production only provisions the admin, and only when the admin signs in
+  // (see `authorize` in auth.ts), so visitors never wait for the bcrypt hash.
+  if (process.env.NODE_ENV !== "production") await provisionAccounts();
   return cache.conn;
 }
 
 /**
- * Idempotent upsert of the hardcoded admin user. Re-pins `passwordHash` on
- * every cold start so a rotated `ADMIN_PASSWORD` env var always takes effect.
- * Lazy-imports the User model to avoid module-load cycles.
+ * Idempotent upsert of the hardcoded admin and, outside production, the demo
+ * accounts. Runs once per process, so a rotated `ADMIN_PASSWORD` takes effect
+ * on the next deploy. Concurrent callers share the same run, and a failed run
+ * is retried on the next call. Requires an open connection.
  */
-async function ensureHardcodedAdmin(): Promise<void> {
-  if (cache.bootstrapped) return;
-  try {
-    const [{ User }, { DoctorProfile }, { PharmacyProfile }, bcryptModule] =
-      await Promise.all([
-        import("@/lib/models/User"),
-        import("@/lib/models/DoctorProfile"),
-        import("@/lib/models/PharmacyProfile"),
-        import("bcryptjs"),
-      ]);
-    const bcrypt = bcryptModule.default ?? bcryptModule;
+export function provisionAccounts(): Promise<void> {
+  cache.provisioned ??= upsertAccounts().catch((err) => {
+    // Don't crash the request. Log and try again on the next call.
+    console.error("[provisionAccounts] failed:", err);
+    cache.provisioned = null;
+  });
+  return cache.provisioned;
+}
 
-    // 1) Admin
-    const adminHash = await bcrypt.hash(HARDCODED_ADMIN.password, 12);
+/** Lazy-imports the models to avoid module-load cycles. */
+async function upsertAccounts(): Promise<void> {
+  const [{ User }, { DoctorProfile }, { PharmacyProfile }, { default: bcrypt }] =
+    await Promise.all([
+      import("@/lib/models/User"),
+      import("@/lib/models/DoctorProfile"),
+      import("@/lib/models/PharmacyProfile"),
+      import("bcryptjs"),
+    ]);
+
+  // 1) Admin
+  const adminHash = await bcrypt.hash(HARDCODED_ADMIN.password, 12);
+  await User.updateOne(
+    { email: HARDCODED_ADMIN.email },
+    {
+      $set: {
+        passwordHash: adminHash,
+        name: HARDCODED_ADMIN.name,
+        role: "admin",
+        status: "active",
+      },
+      $setOnInsert: { email: HARDCODED_ADMIN.email },
+    },
+    { upsert: true },
+  );
+
+  // 2) Demo users (patient / doctor / pharmacist) — pre-verified.
+  //    Only seeded in non-production environments. We refuse to ship known
+  //    plaintext passwords (`patient123`, etc.) into a production database.
+  if (process.env.NODE_ENV === "production") {
+    return;
+  }
+
+  const now = new Date();
+  // The demo accounts share a password, so hash each distinct one only once.
+  const hashes = new Map<string, string>();
+  for (const u of HARDCODED_DEMO_USERS) {
+    const passwordHash =
+      hashes.get(u.password) ?? (await bcrypt.hash(u.password, 12));
+    hashes.set(u.password, passwordHash);
     await User.updateOne(
-      { email: HARDCODED_ADMIN.email },
+      { email: u.email },
       {
         $set: {
-          passwordHash: adminHash,
-          name: HARDCODED_ADMIN.name,
-          role: "admin",
+          passwordHash,
+          name: u.name,
+          role: u.role,
           status: "active",
         },
-        $setOnInsert: { email: HARDCODED_ADMIN.email },
+        $setOnInsert: { email: u.email },
       },
       { upsert: true },
     );
+    const doc = await User.findOne({ email: u.email })
+      .select("_id")
+      .lean<{ _id: mongoose.Types.ObjectId } | null>();
+    if (!doc) continue;
 
-    // 2) Demo users (patient / doctor / pharmacist) — pre-verified.
-    //    Only seeded in non-production environments. We refuse to ship known
-    //    plaintext passwords (`patient123`, etc.) into a production database.
-    if (process.env.NODE_ENV === "production") {
-      cache.bootstrapped = true;
-      return;
-    }
-
-    const now = new Date();
-    for (const u of HARDCODED_DEMO_USERS) {
-      const passwordHash = await bcrypt.hash(u.password, 12);
-      await User.updateOne(
-        { email: u.email },
+    if ("doctorProfile" in u && u.doctorProfile) {
+      const dp = u.doctorProfile as {
+        specialty: string;
+        licenseNumber: string;
+        licenseRegion: string;
+        yearsOfExperience: number;
+        languages: ReadonlyArray<string>;
+        consultationFeeCents: number;
+        bio?: string;
+      };
+      await DoctorProfile.updateOne(
+        { user: doc._id },
         {
           $set: {
-            passwordHash,
-            name: u.name,
-            role: u.role,
-            status: "active",
+            specialty: dp.specialty,
+            bio: dp.bio,
+            licenseNumber: dp.licenseNumber,
+            licenseRegion: dp.licenseRegion,
+            yearsOfExperience: dp.yearsOfExperience,
+            languages: [...dp.languages],
+            consultationFeeCents: dp.consultationFeeCents,
+            licenseVerifiedAt: now,
           },
-          $setOnInsert: { email: u.email },
+          $setOnInsert: { user: doc._id },
         },
         { upsert: true },
       );
-      const doc = await User.findOne({ email: u.email })
-        .select("_id")
-        .lean<{ _id: mongoose.Types.ObjectId } | null>();
-      if (!doc) continue;
-
-      if ("doctorProfile" in u && u.doctorProfile) {
-        const dp = u.doctorProfile as {
-          specialty: string;
-          licenseNumber: string;
-          licenseRegion: string;
-          yearsOfExperience: number;
-          languages: ReadonlyArray<string>;
-          consultationFeeCents: number;
-          bio?: string;
-        };
-        await DoctorProfile.updateOne(
-          { user: doc._id },
-          {
-            $set: {
-              specialty: dp.specialty,
-              bio: dp.bio,
-              licenseNumber: dp.licenseNumber,
-              licenseRegion: dp.licenseRegion,
-              yearsOfExperience: dp.yearsOfExperience,
-              languages: [...dp.languages],
-              consultationFeeCents: dp.consultationFeeCents,
-              licenseVerifiedAt: now,
-            },
-            $setOnInsert: { user: doc._id },
-          },
-          { upsert: true },
-        );
-      }
-      if ("pharmacyProfile" in u && u.pharmacyProfile) {
-        const pp = u.pharmacyProfile as {
-          pharmacyName: string;
-          licenseNumber: string;
-          licenseRegion: string;
-          addressLine1?: string;
-          city?: string;
-          region?: string;
-          postalCode?: string;
-          country?: string;
-          phone?: string;
-        };
-        await PharmacyProfile.updateOne(
-          { user: doc._id },
-          {
-            $set: {
-              pharmacyName: pp.pharmacyName,
-              licenseNumber: pp.licenseNumber,
-              licenseRegion: pp.licenseRegion,
-              addressLine1: pp.addressLine1,
-              city: pp.city,
-              region: pp.region,
-              postalCode: pp.postalCode,
-              country: pp.country,
-              phone: pp.phone,
-              licenseVerifiedAt: now,
-            },
-            $setOnInsert: { user: doc._id },
-          },
-          { upsert: true },
-        );
-      }
     }
-
-    cache.bootstrapped = true;
-  } catch (err) {
-    // Don't crash the request — log and try again on the next call.
-    console.error("[ensureHardcodedAdmin] failed:", err);
-    cache.bootstrapped = false;
+    if ("pharmacyProfile" in u && u.pharmacyProfile) {
+      const pp = u.pharmacyProfile as {
+        pharmacyName: string;
+        licenseNumber: string;
+        licenseRegion: string;
+        addressLine1?: string;
+        city?: string;
+        region?: string;
+        postalCode?: string;
+        country?: string;
+        phone?: string;
+      };
+      await PharmacyProfile.updateOne(
+        { user: doc._id },
+        {
+          $set: {
+            pharmacyName: pp.pharmacyName,
+            licenseNumber: pp.licenseNumber,
+            licenseRegion: pp.licenseRegion,
+            addressLine1: pp.addressLine1,
+            city: pp.city,
+            region: pp.region,
+            postalCode: pp.postalCode,
+            country: pp.country,
+            phone: pp.phone,
+            licenseVerifiedAt: now,
+          },
+          $setOnInsert: { user: doc._id },
+        },
+        { upsert: true },
+      );
+    }
   }
 }
-

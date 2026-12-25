@@ -177,7 +177,6 @@ export default async function Home() {
                 >
                   <Link
                     href={`/specialties/${s.slug}`}
-                    prefetch
                     className="grid grid-cols-12 gap-4 items-baseline py-5 hover:bg-paper-tint transition-colors"
                   >
                     <span className="col-span-2 sm:col-span-1 mono text-ink-mute text-[12px] tabular pt-1">

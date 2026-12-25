@@ -85,7 +85,10 @@ export function Marketplace({
   // mock-data implementation.
   const PHARMACIES = pharmacies;
   const PRODUCTS = products;
-  const pharmacyById = (id: string) => PHARMACIES.find((p) => p.id === id);
+  const pharmacyById = useMemo(() => {
+    const byId = new Map(PHARMACIES.map((p) => [p.id, p]));
+    return (id: string) => byId.get(id);
+  }, [PHARMACIES]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
   const [pharmacy, setPharmacy] = useState<string | "all">("all");
@@ -124,7 +127,7 @@ export function Marketplace({
         break;
     }
     return list;
-  }, [query, category, pharmacy, sort]);
+  }, [PRODUCTS, pharmacyById, query, category, pharmacy, sort]);
 
   const cartCount = cart.reduce((n, l) => n + l.qty, 0);
   const cartTotal = cart.reduce((sum, l) => {

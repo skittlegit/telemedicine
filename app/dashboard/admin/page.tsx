@@ -21,7 +21,7 @@ export default async function AdminOverviewPage() {
   await requireRole("admin");
   await connectDB();
 
-  const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const last24h = new Date(new Date().getTime() - 24 * 60 * 60 * 1000);
 
   const [pending, doctors, pharmacists, apptsToday, rxToday, ordersOpen, recentAudits] =
     await Promise.all([

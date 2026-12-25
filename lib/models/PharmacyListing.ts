@@ -34,6 +34,9 @@ const PharmacyListingSchema = new Schema(
   { timestamps: true, strict: true },
 );
 
+// Marketplace: active listings, newest first.
+PharmacyListingSchema.index({ active: 1, createdAt: -1 });
+
 export type PharmacyListingDoc = InferSchemaType<typeof PharmacyListingSchema> & {
   _id: string;
 };

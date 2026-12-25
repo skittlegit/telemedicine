@@ -35,6 +35,9 @@ const PrescriptionSchema = new Schema(
 // once a few hundred prescriptions exist.
 PrescriptionSchema.index({ patient: 1, createdAt: -1 });
 PrescriptionSchema.index({ doctor: 1, createdAt: -1 });
+// The lists sort by issue date, which the indexes above can't serve.
+PrescriptionSchema.index({ patient: 1, issuedAt: -1 });
+PrescriptionSchema.index({ doctor: 1, issuedAt: -1 });
 
 export type PrescriptionDoc = InferSchemaType<typeof PrescriptionSchema> & { _id: string };
 

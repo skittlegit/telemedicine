@@ -27,9 +27,9 @@ const PharmacyOrderSchema = new Schema(
   {
     kind: { type: String, enum: PHARMACY_ORDER_KINDS, default: "rx", index: true },
     prescription: { type: Types.ObjectId, ref: "Prescription", index: true },
-    patient: { type: Types.ObjectId, ref: "User", required: true, index: true },
-    pharmacist: { type: Types.ObjectId, ref: "User", index: true },
-    pharmacy: { type: Types.ObjectId, ref: "User", index: true },
+    patient: { type: Types.ObjectId, ref: "User", required: true },
+    pharmacist: { type: Types.ObjectId, ref: "User" },
+    pharmacy: { type: Types.ObjectId, ref: "User" },
     status: { type: String, enum: PHARMACY_ORDER_STATUS, default: "queued", index: true },
     deliveryAddressEnc: { type: String, default: "" }, // PHI
     totalCents: { type: Number, required: true, min: 0 },
@@ -42,6 +42,12 @@ const PharmacyOrderSchema = new Schema(
   },
   { timestamps: true, strict: true },
 );
+
+// One per dashboard list: the patient's orders, the pharmacy's queue, and the
+// pharmacist's claimed orders. Each also covers lookups by its first field.
+PharmacyOrderSchema.index({ patient: 1, createdAt: -1 });
+PharmacyOrderSchema.index({ pharmacy: 1, status: 1, createdAt: 1 });
+PharmacyOrderSchema.index({ pharmacist: 1, status: 1, claimedAt: -1 });
 
 export type PharmacyOrderDoc = InferSchemaType<typeof PharmacyOrderSchema> & { _id: string };
 

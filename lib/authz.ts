@@ -1,17 +1,19 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import type { Role } from "@/lib/models/User";
 
 export type Session = NonNullable<Awaited<ReturnType<typeof auth>>>;
 
-/** Server-side: get the current session or null. */
-export async function getSession() {
-  return auth();
-}
+/**
+ * Server-side: get the current session or null. Memoised per render, since the
+ * layout, header and page all ask for it.
+ */
+export const getSession = cache(async () => auth());
 
 /** Redirects to /login if no session. Returns the session otherwise. */
 export async function requireSession() {
-  const s = await auth();
+  const s = await getSession();
   if (!s?.user) redirect("/login");
   return s;
 }

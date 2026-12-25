@@ -127,7 +127,6 @@ function ProfileLink({ user }: { user: { name: string; role: string } }) {
   return (
     <Link
       href={profileHref}
-      prefetch
       aria-label={`Open profile for ${user.name}`}
       className="flex items-center gap-2 group"
     >
@@ -188,7 +187,6 @@ export function MarketingHeader({
               <Link
                 key={l.href}
                 href={l.href}
-                prefetch
                 aria-current={active ? "page" : undefined}
                 className={
                   "text-[13px] tracking-[-0.005em] transition-colors whitespace-nowrap " +
@@ -207,7 +205,6 @@ export function MarketingHeader({
           ) : (
             <Link
               href="/login"
-              prefetch
               className="text-[13px] text-ink hover:text-clay transition-colors inline-flex items-center gap-1.5"
             >
               Login <span aria-hidden>→</span>

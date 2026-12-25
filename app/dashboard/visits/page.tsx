@@ -47,12 +47,14 @@ export default async function PatientVisitsPage() {
       .limit(20)
       .lean<(ApptRow & { labRequestsEnc?: string; status: string; feeCents?: number })[]>(),
     Prescription.find({ patient: userId })
+      .select("issuedAt drugs.name doctor patient fulfilledAt revokedAt")
       .populate("doctor", "name")
       .populate("patient", "name")
       .sort({ issuedAt: -1 })
       .limit(50)
       .lean<RxRow[]>(),
     PharmacyOrder.find({ patient: userId })
+      .select("status createdAt prescription")
       .sort({ createdAt: -1 })
       .lean<OrderRow[]>(),
   ]);

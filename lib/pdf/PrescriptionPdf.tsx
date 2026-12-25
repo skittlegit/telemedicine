@@ -94,6 +94,8 @@ export function PrescriptionPdf(props: PrescriptionPdfProps) {
         </View>
 
         <View style={s.qrRow}>
+          {/* PDF image: react-pdf has no alt prop. */}
+          {/* eslint-disable-next-line jsx-a11y/alt-text */}
           {props.qrDataUrl ? <Image src={props.qrDataUrl} style={s.qr} /> : null}
           <View style={{ flex: 1 }}>
             <Text style={s.eyebrow}>Verify</Text>

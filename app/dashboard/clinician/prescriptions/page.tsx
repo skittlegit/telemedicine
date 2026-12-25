@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function ClinicianPrescriptionsPage() {
   const session = await requireRole("doctor");
   const userId = session.user.id;
-  const last30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const last30 = new Date(new Date().getTime() - 30 * 24 * 60 * 60 * 1000);
 
   await connectDB();
   const [active, past, count30] = await Promise.all([
@@ -25,6 +25,7 @@ export default async function ClinicianPrescriptionsPage() {
       fulfilledAt: { $exists: false },
       revokedAt: { $exists: false },
     })
+      .select("issuedAt drugs.name doctor patient fulfilledAt revokedAt")
       .populate("patient", "name")
       .populate("doctor", "name")
       .sort({ issuedAt: -1 })
@@ -37,6 +38,7 @@ export default async function ClinicianPrescriptionsPage() {
         { revokedAt: { $exists: true } },
       ],
     })
+      .select("issuedAt drugs.name doctor patient fulfilledAt revokedAt")
       .populate("patient", "name")
       .populate("doctor", "name")
       .sort({ issuedAt: -1 })

@@ -64,7 +64,6 @@ export default async function SpecialtiesPage() {
               >
                 <Link
                   href={`/specialties/${s.slug}`}
-                  prefetch
                   className="group grid grid-cols-12 gap-x-4 gap-y-2 py-6 sm:py-7 hover:bg-paper-tint transition-colors px-1"
                 >
                   <span className="col-span-2 sm:col-span-1 mono text-ink-mute text-[12px] tabular pt-1">
